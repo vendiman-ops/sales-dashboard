@@ -40,8 +40,12 @@ header .sp{flex:1}
 header button{background:#FFF3EA;border:1px solid #F9C9A4;color:var(--brand2);padding:6px 12px;border-radius:6px;cursor:pointer}
 main{padding:16px 20px 40px;max-width:1500px;margin:0 auto}
 
-.filters{background:var(--card);border-radius:var(--radius);padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;box-shadow:0 1px 2px rgba(0,0,0,.04)}
-.f{display:flex;flex-direction:column;gap:4px;min-width:130px}
+.filters{background:var(--card);border-radius:var(--radius);padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;justify-content:flex-start;text-align:left;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.f{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:130px;text-align:left}
+.ms-list label span{text-align:left}
+.ms-list input[type=checkbox]{min-width:0!important;width:16px;height:16px;padding:0;margin:0;flex:none;accent-color:var(--brand2)}
+.ms-list label span{flex:1}
+.f select{text-align:left;text-align-last:left}
 .f>span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .f select,.f input{padding:7px 9px;border:1px solid var(--line);border-radius:7px;background:#fff;min-width:130px}
 .ms{position:relative}
@@ -51,7 +55,7 @@ main{padding:16px 20px 40px;max-width:1500px;margin:0 auto}
 .ms-pop{position:absolute;top:100%;left:0;margin-top:4px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);width:280px;z-index:30;padding:8px}
 .ms-pop input{width:100%;padding:6px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:6px}
 .ms-list{max-height:260px;overflow:auto}
-.ms-list label{display:flex;gap:8px;align-items:center;padding:4px 4px;border-radius:5px;cursor:pointer;font-size:13px}
+.ms-list label{display:flex;gap:8px;align-items:center;justify-content:flex-start;text-align:left;padding:4px 4px;border-radius:5px;cursor:pointer;font-size:13px}
 .ms-list label:hover{background:#FFF6EF}
 .ms-list .cnt{margin-left:auto;color:var(--muted);font-size:11px}
 .ms-act{display:flex;gap:6px;margin-top:6px;border-top:1px solid var(--line);padding-top:6px}
@@ -362,10 +366,10 @@ function fillList(dim) {
   for (let i = 0; i < N; i++) if (inPeriod(i, f, t) && passDims(i, dim)) { const v = val(i, dim); amt.set(v, (amt.get(v) || 0) + R.amt[i]); }
   sel[dim].forEach(v => { if (!amt.has(v)) amt.set(v, 0); });
   let items = [...amt.entries()].map(([v, a]) => ({v, a, l: label(dim, v)}));
-  if (dim === 'tier') items.sort((a, b) => a.v - b.v); else items.sort((a, b) => b.a - a.a);
+  if (dim === 'tier') items.sort((a, b) => a.v - b.v); else items.sort((a, b) => a.l.localeCompare(b.l));
   if (q) items = items.filter(x => x.l.toLowerCase().includes(q));
   box.querySelector('.ms-list').innerHTML = items.slice(0, 400).map(x =>
-    `<label><input type="checkbox" value="${x.v}" ${sel[dim].has(x.v) ? 'checked' : ''}><span>${esc(x.l)}</span><span class="cnt">${(x.a / 1e5).toFixed(2)} L</span></label>`).join('') || '<div class="note">No values</div>';
+    `<label><input type="checkbox" value="${x.v}" ${sel[dim].has(x.v) ? 'checked' : ''}><span>${esc(x.l)}</span></label>`).join('') || '<div class="note">No values</div>';
   box.querySelectorAll('.ms-list input').forEach(cb => cb.onchange = () => { const v = +cb.value; cb.checked ? sel[dim].add(v) : sel[dim].delete(v); updateBtn(dim); render(); });
 }
 function updateBtn(dim) {
