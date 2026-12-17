@@ -7,6 +7,7 @@
 <meta name="robots" content="noindex,nofollow">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Mulish:wght@400;600;700;800&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-plugin-datalabels/2.2.0/chartjs-plugin-datalabels.min.js"></script>
 <style>
 :root{
   --bg:#F6F6F7; --card:#FFFFFF; --ink:#333333; --muted:#727376; --line:#E6E6E8;
@@ -89,6 +90,16 @@ tfoot td{font-weight:700;background:#FFF3EA}
 .pager button{padding:4px 10px;border:1px solid var(--line);background:#fff;border-radius:6px;cursor:pointer}
 .tier{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600}
 .t0{background:#FBD9C4;color:#A8410A}.t1{background:#FDE7D6;color:#B4591A}.t2{background:#EEEEF0;color:#55565A}.t3{background:#F3F3F4;color:#727376}
+.views{display:flex;gap:4px;background:#fff;border-bottom:1px solid var(--line);padding:0 20px;position:sticky;top:65px;z-index:19}
+.views button{border:0;background:none;padding:12px 16px;font-weight:700;color:var(--muted);cursor:pointer;border-bottom:3px solid transparent}
+.views button.on{color:var(--brand2);border-bottom-color:var(--brand)}
+.access{font-size:12px;color:var(--muted);margin:8px 2px 0}
+.st-g{color:#1E8E5A;font-weight:700}.st-y{color:#C99700;font-weight:700}.st-r{color:#C8412E;font-weight:700}.st-s{color:#727376;font-weight:700}
+.sec-h{display:flex;align-items:center;gap:10px;margin:18px 0 6px;flex-wrap:wrap}
+.sec-h h2{font-size:16px;margin:0}
+.sec-h .sp{flex:1}
+.sec-h input,.sec-h select{padding:6px 9px;border:1px solid var(--line);border-radius:7px}
+.sec-h button.dl{padding:6px 12px;border:1px solid var(--brand2);color:var(--brand2);background:#fff;border-radius:7px;cursor:pointer}
 #loading{position:fixed;inset:0;background:rgba(246,246,247,.85);display:flex;align-items:center;justify-content:center;z-index:50;font-size:15px;color:var(--brand)}
 </style>
 </head>
@@ -116,6 +127,7 @@ tfoot td{font-weight:700;background:#FFF3EA}
     <button id="reloadBtn" title="Reload latest data">⟳ Refresh</button>
     <button id="logoutBtn">Logout</button>
   </header>
+  <nav class="views"><button class="on" data-v="overview">Overview</button><button data-v="status">Machine Status</button><button data-v="tb">Top-Bottom 20</button></nav>
   <main>
     <div class="filters" id="filters">
       <div class="f"><span>Period</span>
@@ -133,7 +145,9 @@ tfoot td{font-weight:700;background:#FFF3EA}
       <button class="btn-reset" id="resetBtn">Reset</button>
     </div>
     <div class="note" id="periodNote"></div>
+    <div class="access" id="accessNote"></div>
 
+    <section id="v-overview">
     <div class="kpis" id="kpis"></div>
 
     <div class="grid">
@@ -157,6 +171,31 @@ tfoot td{font-weight:700;background:#FFF3EA}
     </div>
     <div class="tbl-wrap"><table id="tbl"><thead></thead><tbody></tbody><tfoot></tfoot></table></div>
     <div class="pager" id="pager"></div>
+    </section>
+
+    <section id="v-status" class="hidden">
+      <div class="kpis" id="stKpis"></div>
+      <div class="grid">
+        <div class="card"><h3>Machine status by tier (current month)</h3><div class="chart"><canvas id="cStatus"></canvas></div></div>
+        <div class="card"><h3>Down machines by zone</h3><div class="chart"><canvas id="cDownZone"></canvas></div></div>
+      </div>
+      <div class="sec-h"><h2>Status summary by tier</h2></div>
+      <div class="tbl-wrap"><table id="stTier"></table></div>
+      <div class="sec-h"><h2 id="stListTitle">Down machines</h2><div class="sp"></div>
+        <select id="stShow"><option value="down">Down only (Yellow + Red + Stopped)</option><option value="red">Red only</option><option value="yellow">Yellow only</option><option value="stopped">Stopped only</option><option value="all">All machines</option></select>
+        <input id="stSearch" placeholder="Search…"><button class="dl" id="stCsv">⬇ CSV</button></div>
+      <div class="tbl-wrap"><table id="stList"></table></div>
+    </section>
+
+    <section id="v-tb" class="hidden">
+      <div class="sec-h"><h2>Top 20 machines – highest revenue per day</h2><div class="sp"></div><button class="dl" id="tbCsvTop">⬇ CSV</button></div>
+      <div class="card"><div class="chart" style="height:420px"><canvas id="cTop"></canvas></div></div>
+      <div class="tbl-wrap"><table id="tbTop"></table></div>
+      <div class="sec-h"><h2>Bottom 20 machines – lowest revenue per day</h2><div class="sp"></div>
+        <label class="note" style="margin:0">Min days sold <input id="tbMin" type="number" min="1" style="width:70px"></label><button class="dl" id="tbCsvBot">⬇ CSV</button></div>
+      <div class="card"><div class="chart" style="height:420px"><canvas id="cBot"></canvas></div></div>
+      <div class="tbl-wrap"><table id="tbBot"></table></div>
+    </section>
   </main>
 </div>
 <div id="loading" class="hidden">Loading data…</div>
@@ -242,6 +281,8 @@ function init(data) {
     R.amt[i] = x[4]; R.vends[i] = x[5]; R.ord[i] = x[6]; R.days[i] = x[7]; R.monthly[i] = x[0] < D.dailyFrom ? 1 : 0;
   }
   D.tierNames = D.tiers.concat(['(No tier)']);
+  D.meta = D.meta || {}; if (!D.names) D.names = {}; for (const u in D.meta) D.names[u] = D.meta[u][0];
+  $('#accessNote').textContent = D.access && D.access !== 'ALL' ? 'Your access: ' + D.access : '';
   $('#metaTxt').textContent = 'Data through ' + sToTxt(D.asOf) + '  ·  updated ' + D.generated;
   buildPeriodOptions();
   if (firstInit) { buildMultiSelects(); bindUI(); firstInit = false; }
@@ -273,6 +314,7 @@ function applyPeriod() {
   else if (p[0] === 'm') { const ym = +p.slice(1); f = ymStart(ym); t = Math.min(ymEnd(ym), as); }
   else { f = isoToS($('#dFrom').value || sToISO(ymStart(asYm))); t = isoToS($('#dTo').value || sToISO(as)); if (f > t) [f, t] = [t, f]; }
   period = {from: f, to: t, key: p};
+  if (document.getElementById('tbMin')) document.getElementById('tbMin').value = '';
   document.querySelectorAll('.custom').forEach(el => el.classList.toggle('hidden', p !== 'custom'));
   if (p !== 'custom') { $('#dFrom').value = sToISO(f); $('#dTo').value = sToISO(t); }
   let note = 'Showing ' + sToTxt(f) + ' to ' + sToTxt(t) + ' · Consider = Yes rows (same as sheet dashboards).';
@@ -374,13 +416,17 @@ function render() {
   $('#kpis').innerHTML = k.map(x => `<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div>${x[2] || ''}</div>`).join('');
   FDIMS.forEach(updateBtn);
   renderCharts(idx); tbl.page = 0; renderTable();
+  if (VIEW === 'status') renderStatus(); if (VIEW === 'tb') renderTB();
 }
 
 function groupBy(idx, keyFn) { const m = new Map(); for (const i of idx) { const k = keyFn(i); m.set(k, (m.get(k) || 0) + R.amt[i]); } return m; }
 const COLORS = ['#2E6BB0','#F28C28','#1E8E5A','#8E5CC4','#C8412E','#3BA7B8','#D4A72C','#6B7685','#B5487A','#4E8F3A'];
+if (window.ChartDataLabels) { Chart.register(ChartDataLabels); Chart.defaults.set('plugins.datalabels', {display: false}); }
+const DL_BAR = {display: true, anchor: 'end', align: 'end', clamp: true, color: '#333', font: {size: 10, weight: '700'}, formatter: v => v ? (v >= 100 ? v.toFixed(0) : v.toFixed(1)) : ''};
 function chart(id, cfg) { if (charts[id]) charts[id].destroy(); charts[id] = new Chart(document.getElementById(id), cfg); }
 const baseOpts = (horizontal) => ({responsive: true, maintainAspectRatio: false, indexAxis: horizontal ? 'y' : 'x',
-  plugins: {legend: {display: false}, tooltip: {callbacks: {label: c => ' ' + (c.parsed[horizontal ? 'x' : 'y'] ?? c.parsed).toLocaleString('en-IN', {maximumFractionDigits: 2}) + ' L'}}},
+  layout: {padding: horizontal ? {right: 34} : {top: 18}},
+  plugins: {legend: {display: false}, datalabels: DL_BAR, tooltip: {callbacks: {label: c => ' ' + (c.parsed[horizontal ? 'x' : 'y'] ?? c.parsed).toLocaleString('en-IN', {maximumFractionDigits: 2}) + ' L'}}},
   scales: {x: {grid: {display: !horizontal ? false : true, color: '#EFEFF1'}, ticks: {font: {size: 11}}}, y: {grid: {color: '#EFEFF1', display: horizontal ? false : true}, ticks: {font: {size: 11}}}}});
 
 function renderCharts(idx) {
@@ -391,13 +437,13 @@ function renderCharts(idx) {
   if (daily) { const m = groupBy(idx, i => R.date[i]); for (let s = f; s <= t; s++) { labels.push(sToTxt(s).slice(0, 6)); data.push((m.get(s) || 0) / 1e5); } }
   else { const m = groupBy(idx, i => R.ym[i]); for (let ym = ymOf(f); ym <= ymOf(t); ym++) { labels.push(ymTxt(ym)); data.push((m.get(ym) || 0) / 1e5); } }
   $('#trendTitle').textContent = 'Revenue trend – ' + (daily ? 'daily' : 'monthly') + ' (₹ L)';
-  chart('cTrend', {type: daily ? 'line' : 'bar', data: {labels, datasets: [{data, borderColor: '#F58634', backgroundColor: daily ? 'rgba(245,134,52,.15)' : '#F58634', fill: daily, tension: .1, pointRadius: daily ? 2 : 0, borderRadius: 4}]}, options: baseOpts(false)});
+  chart('cTrend', {type: daily ? 'line' : 'bar', data: {labels, datasets: [{data, borderColor: '#F58634', backgroundColor: daily ? 'rgba(245,134,52,.15)' : '#F58634', fill: daily, tension: .1, pointRadius: daily ? 2 : 0, borderRadius: 4}]}, options: Object.assign(baseOpts(false), {plugins: Object.assign(baseOpts(false).plugins, {datalabels: Object.assign({}, DL_BAR, {display: labels.length <= 40, align: 'top', anchor: 'end', font: {size: labels.length > 20 ? 9 : 10, weight: '700'}})})})});
 
   const tm = groupBy(idx, i => R.tier[i] < 0 ? 4 : R.tier[i]);
   const tl = [], td = [], tc = ['#E2570E','#F58634','#F9B98A','#727376','#D4D5D7'];
   [0,1,2,3,4].forEach(x => { if (tm.get(x)) { tl.push(D.tierNames[x]); td.push(tm.get(x) / 1e5); } });
   chart('cTier', {type: 'doughnut', data: {labels: tl, datasets: [{data: td, backgroundColor: tl.map(l => tc[D.tierNames.indexOf(l)]), borderWidth: 1}]},
-    options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {position: 'bottom'}, tooltip: {callbacks: {label: c => ' ' + c.label + ': ' + c.parsed.toFixed(2) + ' L'}}}}});
+    options: {responsive: true, maintainAspectRatio: false, plugins: {legend: {position: 'bottom'}, datalabels: {display: true, color: '#fff', font: {weight: '700', size: 11}, formatter: (v, c) => { const t = c.dataset.data.reduce((a, b) => a + b, 0); const p = t ? v / t * 100 : 0; return p >= 4 ? v.toFixed(1) + ' L\n' + p.toFixed(0) + '%' : ''; }}, tooltip: {callbacks: {label: c => ' ' + c.label + ': ' + c.parsed.toFixed(2) + ' L'}}}}});
 
   const bar = (id, dimCol, top) => {
     const m = groupBy(idx, i => D.combos[R.combo[i]][dimCol]);
@@ -476,6 +522,118 @@ function downloadCSV() {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = 'vendiman_' + tbl.view + '_' + sToISO(period.from) + '_to_' + sToISO(period.to) + '.csv'; a.click();
 }
+
+// ===== views =====
+let VIEW = 'overview';
+document.querySelectorAll('.views button').forEach(b => b.onclick = () => {
+  VIEW = b.dataset.v;
+  document.querySelectorAll('.views button').forEach(x => x.classList.toggle('on', x === b));
+  ['overview','status','tb'].forEach(v => $('#v-' + v).classList.toggle('hidden', v !== VIEW));
+  if (VIEW === 'status') renderStatus(); if (VIEW === 'tb') renderTB();
+});
+const isExisting = u => { const m = D.meta[u]; return !m || !m[3] || m[3] === 'Existing'; };
+function simpleTable(el, cols, rows, foot) {
+  el.innerHTML = '<thead><tr>' + cols.map(c => `<th class="${c.n ? 'n' : ''}">${c.h}</th>`).join('') + '</tr></thead><tbody>' +
+    rows.map(r => '<tr>' + cols.map(c => `<td class="${c.n ? 'n' : ''}">${c.f ? c.f(r) : esc(r[c.k] ?? '')}</td>`).join('') + '</tr>').join('') + '</tbody>' +
+    (foot ? '<tfoot><tr>' + cols.map(c => `<td class="${c.n ? 'n' : ''}">${foot[c.k] ?? ''}</td>`).join('') + '</tr></tfoot>' : '');
+}
+function csvOut(name, cols, rows) {
+  const q = v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+  const lines = [cols.map(c => q(c.h)).join(',')].concat(rows.map(r => cols.map(c => q(c.csv ? c.csv(r) : r[c.k])).join(',')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\n')], {type: 'text/csv'})); a.download = name + '.csv'; a.click();
+}
+
+// ===== machine status (current month, like sheet) =====
+const ST = {g: 'Green', y: 'Yellow', r: 'Red', s: 'Stopped'};
+let stRows = [];
+function renderStatus() {
+  const as = D.asOf, cym = ymOf(as), dn = v => D.dims[v] || '(Blank)';
+  const m = new Map();
+  for (let i = 0; i < N; i++) {
+    if ((R.ym[i] !== cym && R.ym[i] !== cym - 1) || !passDims(i)) continue;
+    const u = R.uid[i]; if (!isExisting(u)) continue;
+    let o = m.get(u); if (!o) { o = {uid: u, rev: 0, prev: 0, days: 0, pdays: 0, last: 0, cur: false}; m.set(u, o); }
+    const c = D.combos[R.combo[i]];
+    if (R.ym[i] === cym) { o.cur = true; o.rev += R.amt[i]; o.days += R.days[i]; o.last = Math.max(o.last, R.date[i]); o.tier = R.tier[i];
+      o.zone = dn(c[3]); o.ops = dn(c[2]); o.ch = dn(c[4]); o.sub = dn(c[5]); o.client = dn(c[0]); }
+    else { o.prev += R.amt[i]; o.pdays += R.days[i]; }
+  }
+  stRows = [...m.values()].filter(o => o.cur).map(o => {
+    const meta = D.meta[o.uid] || [];
+    const stopped = (meta[1] && meta[1] !== 'Active') || (meta[2] && meta[2] <= as);
+    o.st = stopped ? 's' : o.last >= as ? 'g' : o.last === as - 1 ? 'y' : 'r';
+    o.since = as - o.last; o.name = D.names[o.uid] || ''; o.t = o.tier < 0 || o.tier === undefined ? 4 : o.tier;
+    return o;
+  });
+  const cnt = {g: 0, y: 0, r: 0, s: 0}; stRows.forEach(o => cnt[o.st]++);
+  const tot = stRows.length, down = cnt.y + cnt.r + cnt.s;
+  $('#stKpis').innerHTML = [['Machines (existing, sold MTD)', fmtN(tot)], ['Green – sold on ' + sToTxt(as), fmtN(cnt.g), 'st-g'], ['Yellow – last sale day before', fmtN(cnt.y), 'st-y'],
+    ['Red – no sale > 1 day', fmtN(cnt.r), 'st-r'], ['Stopped – deactivated', fmtN(cnt.s), 'st-s'], ['Down % (Y+R+S)', tot ? (down / tot * 100).toFixed(1) + '%' : '–']]
+    .map(x => `<div class="kpi"><div class="l">${x[0]}</div><div class="v ${x[2] || ''}">${x[1]}</div></div>`).join('');
+  // tier table
+  const tiers = [0, 1, 2, 3, 4].map(t => { const r = stRows.filter(o => o.t === t); const c = {g: 0, y: 0, r: 0, s: 0}; r.forEach(o => c[o.st]++);
+    return {tier: D.tierNames[t], m: r.length, ...c, down: c.y + c.r + c.s, pct: r.length ? (c.y + c.r + c.s) / r.length * 100 : 0}; }).filter(x => x.m);
+  const cols = [{k: 'tier', h: 'Tier'}, {k: 'm', h: 'Machines', n: 1, f: r => fmtN(r.m)}, {k: 'g', h: 'Green', n: 1, f: r => `<span class="st-g">${fmtN(r.g)}</span>`},
+    {k: 'y', h: 'Yellow', n: 1, f: r => `<span class="st-y">${fmtN(r.y)}</span>`}, {k: 'r', h: 'Red', n: 1, f: r => `<span class="st-r">${fmtN(r.r)}</span>`},
+    {k: 's', h: 'Stopped', n: 1, f: r => `<span class="st-s">${fmtN(r.s)}</span>`}, {k: 'down', h: 'Down (Y+R+S)', n: 1, f: r => fmtN(r.down)}, {k: 'pct', h: 'Down %', n: 1, f: r => r.pct.toFixed(1) + '%'}];
+  simpleTable($('#stTier'), cols, tiers, {tier: 'Total', m: fmtN(tot), g: fmtN(cnt.g), y: fmtN(cnt.y), r: fmtN(cnt.r), s: fmtN(cnt.s), down: fmtN(down), pct: tot ? (down / tot * 100).toFixed(1) + '%' : ''});
+  const SC = {g: '#1E8E5A', y: '#F2B705', r: '#C8412E', s: '#9A9B9E'};
+  chart('cStatus', {type: 'bar', data: {labels: tiers.map(t => t.tier), datasets: ['g','y','r','s'].map(k => ({label: ST[k], data: tiers.map(t => t[k]), backgroundColor: SC[k]}))},
+    options: {responsive: true, maintainAspectRatio: false, indexAxis: 'y', scales: {x: {stacked: true}, y: {stacked: true}},
+      plugins: {legend: {position: 'bottom'}, datalabels: {display: c => c.dataset.data[c.dataIndex] > 0, color: c => c.datasetIndex === 1 ? '#333' : '#fff', font: {weight: '700', size: 11}}}}});
+  const dz = new Map(); stRows.filter(o => o.st !== 'g').forEach(o => { const z = dz.get(o.zone) || {y: 0, r: 0, s: 0}; z[o.st]++; dz.set(o.zone, z); });
+  const zl = [...dz.keys()].sort();
+  chart('cDownZone', {type: 'bar', data: {labels: zl, datasets: ['y','r','s'].map(k => ({label: ST[k], data: zl.map(z => dz.get(z)[k]), backgroundColor: SC[k]}))},
+    options: {responsive: true, maintainAspectRatio: false, scales: {x: {stacked: true}, y: {stacked: true}},
+      plugins: {legend: {position: 'bottom'}, datalabels: {display: c => c.dataset.data[c.dataIndex] > 0, color: c => c.datasetIndex === 0 ? '#333' : '#fff', font: {weight: '700', size: 11}}}}});
+  renderStList();
+}
+const ST_COLS = [{k: 'zone', h: 'Zone'}, {k: 'ops', h: 'Ops Location'}, {k: 'ch', h: 'Channel'}, {k: 'sub', h: 'Sub-Channel'}, {k: 'uid', h: 'UID'}, {k: 'client', h: 'Client'}, {k: 'name', h: 'Machine Name'},
+  {k: 'st', h: 'Status', f: r => `<span class="st-${r.st}">${ST[r.st]}</span>`, csv: r => ST[r.st]}, {k: 'last', h: 'Last Sale', f: r => sToTxt(r.last), csv: r => sToTxt(r.last)},
+  {k: 'since', h: 'Days Since Sale', n: 1}, {k: 'days', h: 'Days Sold (MTD)', n: 1}, {k: 'rev', h: 'MTD Rev (₹)', n: 1, f: r => fmtR(r.rev), csv: r => Math.round(r.rev)},
+  {k: 'avg', h: 'Avg Rev / Selling Day (₹)', n: 1, f: r => fmtR(r.days ? r.rev / r.days : 0), csv: r => Math.round(r.days ? r.rev / r.days : 0)},
+  {k: 'pdays', h: 'Days Sold (Last Month)', n: 1}, {k: 'prev', h: 'Prev Month Rev (₹)', n: 1, f: r => fmtR(r.prev), csv: r => Math.round(r.prev)}];
+function stListRows() {
+  const show = $('#stShow').value, q = $('#stSearch').value.trim().toLowerCase();
+  let r = stRows.filter(o => show === 'all' || (show === 'down' ? o.st !== 'g' : show === 'red' ? o.st === 'r' : show === 'yellow' ? o.st === 'y' : o.st === 's'));
+  if (q) r = r.filter(o => [o.zone, o.ops, o.ch, o.sub, o.uid, o.client, o.name].join(' ').toLowerCase().includes(q));
+  return r.sort((a, b) => (a.zone + '|' + a.ops + '|' + a.ch + '|' + a.sub).localeCompare(b.zone + '|' + b.ops + '|' + b.ch + '|' + b.sub) || (+a.uid - +b.uid));
+}
+function renderStList() { const r = stListRows(); $('#stListTitle').textContent = $('#stShow').selectedOptions[0].text + ' – ' + fmtN(r.length) + ' machines'; simpleTable($('#stList'), ST_COLS, r); }
+$('#stShow').onchange = renderStList; $('#stSearch').oninput = renderStList;
+$('#stCsv').onclick = () => csvOut('vendiman_machine_status_' + sToISO(D.asOf), ST_COLS, stListRows());
+
+// ===== top-bottom 20 (selected period) =====
+let tbData = {top: [], bot: []};
+function renderTB() {
+  const {from: f, to: t} = period, days = Math.min(t, D.asOf) - f + 1, pp = prevPeriod(), dn = v => D.dims[v] || '(Blank)';
+  if (!$('#tbMin').value) $('#tbMin').value = days;
+  const minD = +$('#tbMin').value || 1;
+  const m = new Map();
+  for (const i of lastIdx) { const u = R.uid[i]; if (!isExisting(u)) continue;
+    let o = m.get(u); if (!o) { const c = D.combos[R.combo[i]]; o = {uid: u, name: D.names[u] || '', client: dn(c[0]), zone: dn(c[3]), ops: dn(c[2]), ch: dn(c[4]), rev: 0, vends: 0, days: 0, prev: 0}; m.set(u, o); }
+    o.rev += R.amt[i]; o.vends += R.vends[i]; o.days += R.days[i]; o.tier = R.tier[i]; }
+  if (pp) for (const i of rowsFor(pp.from, pp.to)) { const o = m.get(R.uid[i]); if (o) o.prev += R.amt[i]; }
+  const all = [...m.values()].map(o => { o.rpd = o.rev / days; o.mom = o.prev ? (o.rev / days) / (o.prev / (pp.to - pp.from + 1)) - 1 : null; return o; });
+  tbData.top = all.slice().sort((a, b) => b.rpd - a.rpd).slice(0, 20);
+  tbData.bot = all.filter(o => o.days >= minD).sort((a, b) => a.rpd - b.rpd).slice(0, 20);
+  const plbl = pp ? pp.label : 'prev';
+  const cols = [{k: 'rank', h: 'Rank', n: 1}, {k: 'uid', h: 'UID'}, {k: 'name', h: 'Machine Name'}, {k: 'client', h: 'Client'}, {k: 'zone', h: 'Zone'}, {k: 'ops', h: 'Ops Location'}, {k: 'ch', h: 'Channel'},
+    {k: 'tier', h: 'Tier', f: r => r.tier >= 0 ? `<span class="tier t${r.tier}">${D.tiers[r.tier]}</span>` : '–', csv: r => r.tier >= 0 ? D.tiers[r.tier] : ''},
+    {k: 'days', h: 'Days Sold', n: 1}, {k: 'rev', h: 'Revenue (₹)', n: 1, f: r => fmtR(r.rev), csv: r => Math.round(r.rev)}, {k: 'rpd', h: 'Rev / Day (₹)', n: 1, f: r => fmtR(r.rpd), csv: r => Math.round(r.rpd)},
+    {k: 'vends', h: 'Vends', n: 1, f: r => fmtN(r.vends)}, {k: 'prev', h: 'Rev ' + plbl + ' (₹)', n: 1, f: r => fmtR(r.prev), csv: r => Math.round(r.prev)},
+    {k: 'mom', h: 'Rev/Day vs ' + plbl, n: 1, f: r => r.mom === null ? '–' : `<span class="${r.mom >= 0 ? 'up' : 'down'}">${r.mom >= 0 ? '▲' : '▼'} ${Math.abs(r.mom * 100).toFixed(1)}%</span>`, csv: r => r.mom === null ? '' : (r.mom * 100).toFixed(1) + '%'}];
+  tbData.cols = cols;
+  tbData.top.forEach((o, i) => o.rank = i + 1); simpleTable($('#tbTop'), cols, tbData.top);
+  const bot = tbData.bot.map((o, i) => Object.assign({}, o, {rank: i + 1})); tbData.botR = bot; simpleTable($('#tbBot'), cols, bot);
+  const lab = o => o.uid + ' · ' + (o.name || o.client).slice(0, 28);
+  const bopt = Object.assign(baseOpts(true), {plugins: Object.assign(baseOpts(true).plugins, {datalabels: Object.assign({}, DL_BAR, {formatter: v => '₹' + Math.round(v).toLocaleString('en-IN')}), tooltip: {callbacks: {label: c => ' ₹' + Math.round(c.parsed.x).toLocaleString('en-IN') + ' / day'}}}), layout: {padding: {right: 60}}});
+  chart('cTop', {type: 'bar', data: {labels: tbData.top.map(lab), datasets: [{data: tbData.top.map(o => o.rpd), backgroundColor: '#F58634', borderRadius: 4}]}, options: bopt});
+  chart('cBot', {type: 'bar', data: {labels: bot.map(lab), datasets: [{data: bot.map(o => o.rpd), backgroundColor: '#727376', borderRadius: 4}]}, options: bopt});
+}
+$('#tbMin').onchange = () => renderTB();
+$('#tbCsvTop').onclick = () => csvOut('vendiman_top20_' + sToISO(period.from) + '_to_' + sToISO(period.to), tbData.cols, tbData.top);
+$('#tbCsvBot').onclick = () => csvOut('vendiman_bottom20_' + sToISO(period.from) + '_to_' + sToISO(period.to), tbData.cols, tbData.botR);
 
 // ===== start =====
 if (window.__MOCK__) { $('#userTxt').textContent = 'Test'; init(window.__MOCK__); $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); }
