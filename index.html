@@ -131,7 +131,7 @@ tfoot td{font-weight:700;background:#FFF3EA}
     <button id="reloadBtn" title="Reload latest data">⟳ Refresh</button>
     <button id="logoutBtn">Logout</button>
   </header>
-  <nav class="views"><button class="on" data-v="overview">Overview</button><button data-v="status">Machine Status</button><button data-v="tb">Top-Bottom 20</button></nav>
+  <nav class="views"><button class="on" data-v="overview">Overview</button><button data-v="status">Machine Status</button><button data-v="tb">Top-Bottom 20</button><button data-v="bo">Business &amp; Operational</button></nav>
   <main>
     <div class="filters" id="filters">
       <div class="f"><span>Period</span>
@@ -189,6 +189,16 @@ tfoot td{font-weight:700;background:#FFF3EA}
         <select id="stShow"><option value="down">Down only (Yellow + Red + Stopped)</option><option value="red">Red only</option><option value="yellow">Yellow only</option><option value="stopped">Stopped only</option><option value="all">All machines</option></select>
         <input id="stSearch" placeholder="Search…"><button class="dl" id="stCsv">⬇ CSV</button></div>
       <div class="tbl-wrap"><table id="stList"></table></div>
+    </section>
+
+    <section id="v-bo" class="hidden">
+      <div class="note" style="margin-top:12px">Machines = unique selling machines in the selected period · Revenue = selected period (Consider = Yes). Choose <b>FY to date</b> in Period for the sheet's YTD revenue view.</div>
+      <div class="grid3">
+        <div class="card"><h3>Revenue by region (₹ L)</h3><div class="chart"><canvas id="cBoZone"></canvas></div></div>
+        <div class="card"><h3>Selling machines by region</h3><div class="chart"><canvas id="cBoZoneM"></canvas></div></div>
+        <div class="card"><h3>Revenue by channel (₹ L)</h3><div class="chart"><canvas id="cBoCh"></canvas></div></div>
+      </div>
+      <div id="boTables"></div>
     </section>
 
     <section id="v-tb" class="hidden">
@@ -420,7 +430,7 @@ function render() {
   $('#kpis').innerHTML = k.map(x => `<div class="kpi"><div class="l">${x[0]}</div><div class="v">${x[1]}</div>${x[2] || ''}</div>`).join('');
   FDIMS.forEach(updateBtn);
   renderCharts(idx); tbl.page = 0; renderTable();
-  if (VIEW === 'status') renderStatus(); if (VIEW === 'tb') renderTB();
+  if (VIEW === 'status') renderStatus(); if (VIEW === 'tb') renderTB(); if (VIEW === 'bo') renderBO();
 }
 
 function groupBy(idx, keyFn) { const m = new Map(); for (const i of idx) { const k = keyFn(i); m.set(k, (m.get(k) || 0) + R.amt[i]); } return m; }
@@ -532,8 +542,8 @@ let VIEW = 'overview';
 document.querySelectorAll('.views button').forEach(b => b.onclick = () => {
   VIEW = b.dataset.v;
   document.querySelectorAll('.views button').forEach(x => x.classList.toggle('on', x === b));
-  ['overview','status','tb'].forEach(v => $('#v-' + v).classList.toggle('hidden', v !== VIEW));
-  if (VIEW === 'status') renderStatus(); if (VIEW === 'tb') renderTB();
+  ['overview','status','tb','bo'].forEach(v => $('#v-' + v).classList.toggle('hidden', v !== VIEW));
+  if (VIEW === 'status') renderStatus(); if (VIEW === 'tb') renderTB(); if (VIEW === 'bo') renderBO();
 });
 const isExisting = u => { const m = D.meta[u]; return !m || !m[3] || m[3] === 'Existing'; };
 function simpleTable(el, cols, rows, foot) {
@@ -638,6 +648,54 @@ function renderTB() {
 $('#tbMin').onchange = () => renderTB();
 $('#tbCsvTop').onclick = () => csvOut('vendiman_top20_' + sToISO(period.from) + '_to_' + sToISO(period.to), tbData.cols, tbData.top);
 $('#tbCsvBot').onclick = () => csvOut('vendiman_bottom20_' + sToISO(period.from) + '_to_' + sToISO(period.to), tbData.cols, tbData.botR);
+
+// ===== business & operational data =====
+const BO_TABLES = [];
+function renderBO() {
+  const {from: f, to: t} = period, dn = v => D.dims[v] || '(Blank)';
+  const grp = keyFn => { const m = new Map(); for (const i of lastIdx) { const k = keyFn(D.combos[R.combo[i]]); let o = m.get(k); if (!o) { o = {k, rev: 0, ord: 0, vends: 0, ms: new Set()}; m.set(k, o); } o.rev += R.amt[i]; o.ord += R.ord[i]; o.vends += R.vends[i]; o.ms.add(R.uid[i]); } return [...m.values()]; };
+  const total = lastIdx.reduce((a, i) => a + R.amt[i], 0), allM = new Set(lastIdx.map(i => R.uid[i])).size;
+  const fin = (rows, keys) => rows.map(o => { const r = {m: o.ms.size, rev: o.rev, share: total ? o.rev / total * 100 : 0, rpm: o.ms.size ? o.rev / o.ms.size : 0, aov: o.ord ? o.rev / o.ord : 0}; o.k.split('|').forEach((v, j) => r[keys[j]] = v); return r; });
+  const numCols = [{k: 'm', h: 'Selling Machines', n: 1, f: r => fmtN(r.m)}, {k: 'rev', h: 'Revenue (₹ L)', n: 1, f: r => (r.rev / 1e5).toFixed(2), csv: r => (r.rev / 1e5).toFixed(2)},
+    {k: 'share', h: 'Share %', n: 1, f: r => r.share.toFixed(1) + '%', csv: r => r.share.toFixed(1)}, {k: 'rpm', h: 'Revenue / Machine (₹)', n: 1, f: r => fmtR(r.rpm), csv: r => Math.round(r.rpm)},
+    {k: 'aov', h: 'AOV (₹)', n: 1, f: r => r.aov.toFixed(1), csv: r => r.aov.toFixed(1)}];
+  const foot = {m: fmtN(allM), rev: (total / 1e5).toFixed(2), share: '100.0%', rpm: allM ? fmtR(total / allM) : ''};
+  const defs = [
+    {t: 'Region-wise machines & revenue', key: c => dn(c[3]), keys: ['zone'], lab: [{k: 'zone', h: 'Region (Zone)'}]},
+    {t: 'Channel-wise machines & revenue', key: c => dn(c[4]), keys: ['ch'], lab: [{k: 'ch', h: 'Channel'}]},
+    {t: 'Channel & Sub-channel-wise machines & revenue', key: c => dn(c[4]) + '|' + dn(c[5]), keys: ['ch', 'sub'], lab: [{k: 'ch', h: 'Channel'}, {k: 'sub', h: 'Sub-Channel'}]},
+    {t: 'Region & Channel-wise machines & revenue', key: c => dn(c[3]) + '|' + dn(c[4]), keys: ['zone', 'ch'], lab: [{k: 'zone', h: 'Region (Zone)'}, {k: 'ch', h: 'Channel'}]}];
+  let html = ''; BO_TABLES.length = 0;
+  defs.forEach((d, n) => {
+    const rows = fin(grp(d.key), d.keys).sort((a, b) => d.keys.length > 1 ? (a[d.keys[0]].localeCompare(b[d.keys[0]]) || b.rev - a.rev) : b.rev - a.rev);
+    BO_TABLES.push({t: d.t, cols: d.lab.concat(numCols), rows});
+    html += `<div class="sec-h"><h2>${d.t}</h2><div class="sp"></div><button class="dl" data-bo="${n}">⬇ CSV</button></div><div class="tbl-wrap"><table id="bo${n}"></table></div>`;
+  });
+  // matrices
+  const zones = [...new Set(lastIdx.map(i => dn(D.combos[R.combo[i]][3])))].sort(), chs = [...new Set(lastIdx.map(i => dn(D.combos[R.combo[i]][4])))].sort();
+  const mm = new Map(), mr = new Map();
+  for (const i of lastIdx) { const c = D.combos[R.combo[i]], k = dn(c[3]) + '|' + dn(c[4]); if (!mm.has(k)) mm.set(k, new Set()); mm.get(k).add(R.uid[i]); mr.set(k, (mr.get(k) || 0) + R.amt[i]); }
+  const matrix = (title, val, fmt, totRow, totAll) => {
+    const rows = zones.map(z => { const r = {zone: z}; let s = 0; chs.forEach(ch => { const v = val(z + '|' + ch); r[ch] = v; }); r.total = totRow(z); return r; });
+    const cols = [{k: 'zone', h: 'Region (Zone)'}].concat(chs.map(ch => ({k: ch, h: ch, n: 1, f: r => r[ch] ? fmt(r[ch]) : '–', csv: r => r[ch] || 0})), [{k: 'total', h: 'Total', n: 1, f: r => fmt(r.total), csv: r => r.total}]);
+    const ft = {zone: 'Total', total: fmt(totAll)}; chs.forEach(ch => ft[ch] = fmt(zones.reduce((a, z) => a + (val(z + '|' + ch) || 0), 0)));
+    BO_TABLES.push({t: title, cols, rows, foot: ft});
+    const n = BO_TABLES.length - 1;
+    html += `<div class="sec-h"><h2>${title}</h2><div class="sp"></div><button class="dl" data-bo="${n}">⬇ CSV</button></div><div class="tbl-wrap"><table id="bo${n}"></table></div>`;
+  };
+  const zM = z => new Set(lastIdx.filter(i => dn(D.combos[R.combo[i]][3]) === z).map(i => R.uid[i])).size;
+  const zR = z => lastIdx.filter(i => dn(D.combos[R.combo[i]][3]) === z).reduce((a, i) => a + R.amt[i], 0);
+  matrix('Region × Channel – number of selling machines', k => mm.has(k) ? mm.get(k).size : 0, v => fmtN(v), zM, allM);
+  matrix('Region × Channel – revenue (₹ L)', k => mr.get(k) || 0, v => (v / 1e5).toFixed(2), zR, total);
+  $('#boTables').innerHTML = html;
+  BO_TABLES.forEach((b, n) => { const isM = !!b.foot; simpleTable($('#bo' + n), b.cols, b.rows, isM ? b.foot : Object.assign({[b.cols[0].k]: 'Total'}, foot)); });
+  document.querySelectorAll('[data-bo]').forEach(btn => btn.onclick = () => { const b = BO_TABLES[+btn.dataset.bo]; csvOut('vendiman_' + b.t.replace(/[^a-z0-9]+/gi, '_').toLowerCase() + '_' + sToISO(f) + '_to_' + sToISO(t), b.cols, b.rows); });
+  const zr = BO_TABLES[0].rows, cr = BO_TABLES[1].rows;
+  chart('cBoZone', {type: 'bar', data: {labels: zr.map(r => r.zone), datasets: [{data: zr.map(r => r.rev / 1e5), backgroundColor: '#F58634', borderRadius: 4}]}, options: baseOpts(false)});
+  const mopt = baseOpts(false); mopt.plugins.datalabels = Object.assign({}, DL_BAR, {formatter: v => fmtN(v)}); mopt.plugins.tooltip = {callbacks: {label: c => ' ' + fmtN(c.parsed.y) + ' machines'}};
+  chart('cBoZoneM', {type: 'bar', data: {labels: zr.map(r => r.zone), datasets: [{data: zr.map(r => r.m), backgroundColor: '#727376', borderRadius: 4}]}, options: mopt});
+  chart('cBoCh', {type: 'bar', data: {labels: cr.map(r => r.ch), datasets: [{data: cr.map(r => r.rev / 1e5), backgroundColor: '#E2570E', borderRadius: 4}]}, options: baseOpts(true)});
+}
 
 // ===== start =====
 if (window.__MOCK__) { $('#userTxt').textContent = 'Test'; init(window.__MOCK__); $('#login').classList.add('hidden'); $('#app').classList.remove('hidden'); }
