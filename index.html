@@ -539,18 +539,21 @@ function downloadCSV() {
   a.download = 'vendiman_' + tbl.view + '_' + sToISO(period.from) + '_to_' + sToISO(period.to) + '.csv'; a.click();
 }
 
-// ===== role-wise tab access (Web Users -> Role, "Web Roles" sheet) =====
+// ===== user-wise tab access (Web Users -> column F "Tabs", multi-select) =====
+// t = null -> saare tabs; t = ['overview','machine status', ...] (tab ke naam, chhote akshar)
 function applyTabs(t) {
-  const ok = k => !t || t[k] === true;              // t = null -> saare tabs
+  if (t && !Array.isArray(t)) t = null;
+  const nm = b => b.textContent.trim().toLowerCase();
   const vb = [...document.querySelectorAll('.views button')];
-  vb.forEach(b => b.classList.toggle('hidden', !ok(b.dataset.v)));
   const tb = [...document.querySelectorAll('.tab')];
-  tb.forEach(b => b.classList.toggle('hidden', !ok(b.dataset.t)));
-  const anyTab = tb.some(b => ok(b.dataset.t));
-  ['#v-overview .tabs', '#v-overview .tbl-wrap', '#pager'].forEach(s => { const e = document.querySelector(s); if (e) e.classList.toggle('hidden', !anyTab); });
+  const subPicked = t ? tb.filter(b => t.includes(nm(b))) : [];
+  const subOk = b => !t || !subPicked.length || t.includes(nm(b));          // koi sub-tab nahi chuna = saare sub-tabs
+  const vOk = b => !t || t.includes(nm(b)) || (b.dataset.v === 'overview' && subPicked.length > 0);
+  vb.forEach(b => b.classList.toggle('hidden', !vOk(b)));
+  tb.forEach(b => b.classList.toggle('hidden', !subOk(b)));
   const curT = tb.find(b => b.classList.contains('on'));
-  if (anyTab && (!curT || curT.classList.contains('hidden'))) tb.find(b => ok(b.dataset.t)).click();
-  const vis = vb.filter(b => ok(b.dataset.v));
+  if (!curT || curT.classList.contains('hidden')) { const f = tb.find(subOk); if (f) f.click(); }
+  const vis = vb.filter(vOk);
   $('#noTabs').classList.toggle('hidden', vis.length > 0);
   $('#filters').classList.toggle('hidden', !vis.length);
   if (!vis.length) { ['overview','status','tb','bo'].forEach(v => $('#v-' + v).classList.add('hidden')); return; }
