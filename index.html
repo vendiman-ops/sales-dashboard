@@ -150,6 +150,7 @@ tfoot td{font-weight:700;background:#FFF3EA}
     </div>
     <div class="note" id="periodNote"></div>
     <div class="access" id="accessNote"></div>
+    <div class="note hidden" id="noTabs">Aapke role ko abhi koi tab assign nahi hai. Admin se baat karein.</div>
 
     <section id="v-overview">
     <div class="kpis" id="kpis"></div>
@@ -268,6 +269,7 @@ async function loadData() {
     if (!r.ok) { if (r.relogin) { setToken(null); showLogin(r.error); return; } throw new Error(r.error); }
     $('#userTxt').textContent = r.user.name;
     init(r.data);
+    applyTabs(r.user.tabs);
     $('#login').classList.add('hidden'); $('#app').classList.remove('hidden');
   } catch (e) { showLogin('Data load nahi hua: ' + e.message); }
   finally { $('#loading').classList.add('hidden'); }
@@ -535,6 +537,25 @@ function downloadCSV() {
   const blob = new Blob(['\ufeff' + lines.join('\n')], {type: 'text/csv'});
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
   a.download = 'vendiman_' + tbl.view + '_' + sToISO(period.from) + '_to_' + sToISO(period.to) + '.csv'; a.click();
+}
+
+// ===== role-wise tab access (Web Users -> Role, "Web Roles" sheet) =====
+function applyTabs(t) {
+  const ok = k => !t || t[k] === true;              // t = null -> saare tabs
+  const vb = [...document.querySelectorAll('.views button')];
+  vb.forEach(b => b.classList.toggle('hidden', !ok(b.dataset.v)));
+  const tb = [...document.querySelectorAll('.tab')];
+  tb.forEach(b => b.classList.toggle('hidden', !ok(b.dataset.t)));
+  const anyTab = tb.some(b => ok(b.dataset.t));
+  ['#v-overview .tabs', '#v-overview .tbl-wrap', '#pager'].forEach(s => { const e = document.querySelector(s); if (e) e.classList.toggle('hidden', !anyTab); });
+  const curT = tb.find(b => b.classList.contains('on'));
+  if (anyTab && (!curT || curT.classList.contains('hidden'))) tb.find(b => ok(b.dataset.t)).click();
+  const vis = vb.filter(b => ok(b.dataset.v));
+  $('#noTabs').classList.toggle('hidden', vis.length > 0);
+  $('#filters').classList.toggle('hidden', !vis.length);
+  if (!vis.length) { ['overview','status','tb','bo'].forEach(v => $('#v-' + v).classList.add('hidden')); return; }
+  const cur = vb.find(b => b.classList.contains('on'));
+  if (!cur || cur.classList.contains('hidden')) vis[0].click();
 }
 
 // ===== views =====
